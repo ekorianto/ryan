@@ -169,6 +169,20 @@ tbody tr:hover td.stick2{background:color-mix(in srgb,var(--accent) 4%,var(--car
 .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent);box-shadow:var(--ring);background:var(--card)}
 .field.full{grid-column:1/-1}
 .hint{font-size:11px;color:var(--muted)}
+.dd{position:relative}
+.dd select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:28px}
+.dd .newIn{margin-top:5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;min-height:24px}
+.chips span{background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600}
+.chips span b{font-weight:800;opacity:.65;margin-right:4px}
+.req{color:var(--danger);margin-left:3px}
+.prog{height:7px;border-radius:5px;background:var(--bg-2);overflow:hidden;margin-top:5px}
+.prog>i{display:block;height:100%;border-radius:5px;background:var(--accent)}
+.progRow{padding:7px 0;border-bottom:1px dashed var(--line)}
+.progRow:last-child{border-bottom:0}
+.progTop{display:flex;justify-content:space-between;gap:8px;font-size:12px}
+.progTop b{font-weight:600}
 .stickySave{position:sticky;bottom:0;margin-top:12px;padding:10px 0 2px;background:linear-gradient(to top,var(--card) 60%,transparent);display:flex;gap:8px}
 
 /* modal */
@@ -294,10 +308,14 @@ tbody tr:hover td.stick2{background:color-mix(in srgb,var(--accent) 4%,var(--car
             <div class="legend" id="donutLegend"></div>
           </div>
         </div>
-        <div class="grid g2" style="margin-top:14px">
+        <div class="grid g3" style="margin-top:13px">
           <div class="card">
             <div class="cardHead"><div><h3>Peringkat kategori</h3><div class="sub">nilai terbesar</div></div></div>
             <div class="chartBox"><canvas id="cBars" height="210"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="cardHead"><div><h3>Ringkasan status</h3><div class="sub" id="statusSub">—</div></div><span class="badge acc" id="statusBadge">—</span></div>
+            <div id="statusList" class="hint">—</div>
           </div>
           <div class="card">
             <div class="cardHead"><div><h3>Aktivitas terbaru</h3><div class="sub" id="recentSub">baris terakhir</div></div>
@@ -342,6 +360,7 @@ tbody tr:hover td.stick2{background:color-mix(in srgb,var(--accent) 4%,var(--car
           <div class="card">
             <div class="cardHead"><div><h3>Tambah data baru</h3><div class="sub">form ramah HP · langsung ke Google Sheets</div></div><span class="badge" id="inputMode">—</span></div>
             <form id="formNew" class="formGrid" autocomplete="off"></form>
+            <div class="chips" id="formPreview"></div>
             <div class="stickySave">
               <button class="btn primary" id="btnSubmitNew" type="button">Simpan baris</button>
               <button class="btn ghost" id="btnResetNew" type="button">Bersihkan</button>
@@ -817,9 +836,30 @@ function renderAll() {
   $('#donutSub').textContent = a.catCol >= 0 ? S.header[a.catCol] : '—';
   $('#histSub').textContent = a.sumCol >= 0 ? 'kolom ' + S.header[a.sumCol] : 'tidak ada kolom angka';
   renderRecent();
+  renderStatus();
   renderTable();
   renderReport();
   renderPending();
+}
+
+function renderStatus() {
+  const el = $('#statusList'); if (!el) return;
+  let c = S.catCols.length > 1 ? S.catCols[1] : S.catCols[0];
+  const primary = /(status|state|tahap|stage|progress|kondisi|level|prioritas)/i;
+  const secondary = /(kategori|tipe|type|jenis|grup|group)/i;
+  const find = (re) => S.header.findIndex((h, i) => re.test(norm(h)) && S.catCols.includes(i) && i !== S.catCols[0]);
+  const named = find(primary) >= 0 ? find(primary) : find(secondary);
+  if (named >= 0) c = named;
+  if (c === undefined) { el.innerHTML = '<div class="hint">Tidak ada kolom kategorikal terdeteksi.</div>'; return; }
+  $('#statusSub').textContent = S.header[c];
+  const map = new Map();
+  S.view.forEach((r) => { const k = norm(r[c]) || '(kosong)'; map.set(k, (map.get(k) || 0) + 1); });
+  const arr = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const total = S.view.length || 1;
+  $('#statusBadge').textContent = map.size + ' nilai';
+  el.innerHTML = arr.map(([k, n], i) =>
+    '<div class="progRow"><div class="progTop"><b>' + esc(String(k).slice(0, 26)) + '</b><span>' + fmtNum(n) + ' · ' + Math.round(n / total * 100) + '%</span></div>' +
+    '<div class="prog"><i style="width:' + (n / total * 100).toFixed(1) + '%;background:' + PALETTE[(i + 1) % PALETTE.length] + '"></i></div></div>').join('');
 }
 
 function renderRecent() {
@@ -1143,20 +1183,75 @@ $('#btnCols').onclick = () => {
 };
 
 /* ---------------- input form ---------------- */
+function uniqueVals(c, limit) {
+  const map = new Map();
+  S.rows.forEach((r) => { const v = norm(r[c]); if (!v) return; map.set(v, (map.get(v) || 0) + 1); });
+  const arr = Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'id'));
+  return { arr: arr.slice(0, limit), more: arr.length > limit };
+}
+
 function renderForm() {
   const f = $('#formNew'); if (!f) return;
   f.innerHTML = S.header.map((h, i) => {
+    const req = i === S.keyCol ? '<span class="req">*</span>' : '';
     const isDate = S.dateCol === i;
     const numeric = S.numCols.includes(i);
-    const type = isDate ? 'date' : numeric ? 'number' : 'text';
-    return '<div class="field' + (i === 0 ? '' : '') + '"><label for="nf' + i + '">' + esc(h) + '</label>' +
-      '<input id="nf' + i + '" data-c="' + i + '" type="' + type + '" placeholder="' + esc(h) + '"' +
-      (numeric ? ' inputmode="decimal"' : '') + '/></div>';
+    const label = '<label for="nf' + i + '">' + esc(h) + req + '</label>';
+    if (isDate) {
+      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="date"/></div>';
+    }
+    if (numeric) {
+      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="number" inputmode="decimal" placeholder="' + esc(h) + '"/></div>';
+    }
+    if (i === S.keyCol) {
+      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="text" placeholder="' + esc(h) + '"/></div>';
+    }
+    const { arr } = uniqueVals(i, 80);
+    if (arr.length >= 2) {
+      const opts = arr.map(([v]) => '<option value="' + esc(v) + '">' + esc(v.length > 46 ? v.slice(0, 46) + '…' : v) + '</option>').join('');
+      return '<div class="field dd">' + label +
+        '<select id="nf' + i + '" data-c="' + i + '"><option value="">— pilih ' + esc(h.toLowerCase()) + ' —</option>' + opts +
+        '<option value="__new">+ nilai baru…</option></select>' +
+        '<input class="newIn" id="nx' + i + '" data-c="' + i + '" style="display:none" placeholder="' + esc(h) + ' baru"/></div>';
+    }
+    return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="text" placeholder="' + esc(h) + '"/></div>';
   }).join('');
+  f.querySelectorAll('select').forEach((sel) => {
+    sel.onchange = () => {
+      const i = sel.dataset.c, txt = $('#nx' + i);
+      if (!txt) return;
+      if (sel.value === '__new') { txt.style.display = 'block'; txt.focus(); }
+      else { txt.style.display = 'none'; txt.value = ''; }
+      updatePreview();
+    };
+  });
+  f.querySelectorAll('input').forEach((inp) => { inp.oninput = updatePreview; });
+  updatePreview();
 }
+
+function formValues() {
+  return S.header.map((_, i) => {
+    const el = $('#nf' + i);
+    if (!el) return '';
+    if (el.tagName === 'SELECT') {
+      if (el.value === '__new') { const t = $('#nx' + i); return t ? t.value : ''; }
+      return el.value;
+    }
+    return el.value;
+  });
+}
+
+function updatePreview() {
+  const box = $('#formPreview'); if (!box) return;
+  const vals = formValues();
+  const chips = S.header.map((h, i) => (norm(vals[i]) ? '<span><b>' + esc(h) + '</b>' + esc(String(vals[i]).slice(0, 26)) + '</span>' : ''));
+  box.innerHTML = chips.join('');
+}
+
 $('#btnSubmitNew').onclick = async () => {
-  const vals = S.header.map((_, i) => { const el = $('#nf' + i); return el ? el.value : ''; });
+  const vals = formValues();
   if (!vals.some((v) => norm(v) !== '')) { toast('Isi minimal satu kolom', 'err'); return; }
+  if (S.keyCol >= 0 && !norm(vals[S.keyCol])) { toast('Kolom ' + S.header[S.keyCol] + ' wajib diisi', 'err'); return; }
   const keyVal = vals[S.keyCol];
   if (S.mode === 'live') {
     const ok = await post({ action: 'append', row: vals });
@@ -1168,7 +1263,7 @@ $('#btnSubmitNew').onclick = async () => {
   $('#formNew').reset();
   apply();
 };
-$('#btnResetNew').onclick = () => $('#formNew').reset();
+$('#btnResetNew').onclick = () => { $('#formNew').reset(); $$('#formNew .newIn').forEach((e) => { e.style.display = 'none'; e.value = ''; }); updatePreview(); };
 $('#btnSyncPend').onclick = syncPending;
 $('#btnClearPend').onclick = () => { S.pending = []; LS.set('pending', []); renderPending(); setModeUI(); toast('Antrean dikosongkan'); };
 
