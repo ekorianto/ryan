@@ -480,13 +480,13 @@ tbody tr:hover td.stick2{background:color-mix(in srgb,var(--accent) 4%,var(--car
 
 <script>
 const CFG = {
-  version: "v5",
+  version: "v5.1",
   sheetId: "1jCzqZUkb18s0Ssgm0EHkCmSug0upgPuIhhfGBiNG4Us",
   sheetName: "ProductionLine",
   defaultTabs: ["ProductionLine", "Sheet1"],
   title: "Ryan — Data App",
   accent: "#0ea5e9",
-  scriptUrl: ""
+  scriptUrl: "https://script.google.com/macros/s/AKfycbwfTgK9QkLqficuk5BF4g1zZoD5SBJCEJFT6YDDrqjYGOm6kMt_B74mBlnhXCuRAMpL9g/exec"
 };
 const DEAD_SCRIPT_IDS = ["AKfycbwfTgK9QkLqficuk5BF4g1zZoD5SBJCEJFT6YDdrqjYGOm6kMt_B74mBlnhXCuRAMpL9g"];
 
@@ -578,6 +578,7 @@ function saveCache(tab, header, rows) {
     LS.del('scriptUrl');
   }
   if (LS.get('cfgVer', '') !== CFG.version) {
+    if (!norm(LS.get('scriptUrl', '')) && CFG.scriptUrl) LS.set('scriptUrl', CFG.scriptUrl);
     if (!norm(LS.get('sheetId', '')) && CFG.sheetId) LS.set('sheetId', CFG.sheetId);
     const prevTab = LS.get('tab', '');
     if (!prevTab || prevTab === 'Sheet1') LS.set('tab', CFG.sheetName);
