@@ -244,7 +244,7 @@ tbody tr:hover td.stick2{background:color-mix(in srgb,var(--accent) 4%,var(--car
   <aside class="side">
     <div class="brand">
       <div class="logoBox" id="logoBox"><span id="logoMark">KL</span></div>
-      <div><b id="brandTitle">Ryan — Data App</b><span id="brandSub">Sheet1 · Google Sheets</span></div>
+      <div><b id="brandTitle">Ryan — Data App</b><span id="brandSub">ProductionLine · Google Sheets</span></div>
     </div>
     <nav class="nav" id="nav">
       <div class="lbl">Main</div>
@@ -260,7 +260,7 @@ tbody tr:hover td.stick2{background:color-mix(in srgb,var(--accent) 4%,var(--car
     <div class="sideFoot">
       <div class="row"><span class="dot" id="dot"></span><span id="modeText">memuat…</span></div>
       <div class="row" style="margin-top:3px;justify-content:space-between">
-        <span id="tabFoot">Sheet1</span><span id="updText">—</span>
+        <span id="tabFoot">ProductionLine</span><span id="updText">—</span>
       </div>
     </div>
   </aside>
@@ -415,22 +415,27 @@ tbody tr:hover td.stick2{background:color-mix(in srgb,var(--accent) 4%,var(--car
       <section class="page" id="pgSettings">
         <div class="grid g2">
           <div class="card">
-            <div class="cardHead"><div><h3>Koneksi data</h3><div class="sub">Web App Apps Script</div></div></div>
+            <div class="cardHead"><div><h3>Koneksi data</h3><div class="sub">Web App Apps Script &amp; Google Sheets</div></div><span class="badge" id="connBadge">—</span></div>
             <div class="field full" style="margin-bottom:10px">
-              <label>URL Web App (/exec)</label>
+              <label>URL Web App (/exec) — Baca &amp; Tulis</label>
               <input id="setScript" placeholder="https://script.google.com/macros/s/…/exec"/>
-              <span class="hint">Kosongkan untuk mode demo (data contoh lokal).</span>
+              <span class="hint">Wajib berakhiran <code>/exec</code> dengan akses <b>Anyone</b> agar bisa simpan, ubah, dan hapus langsung ke Google Sheets.</span>
             </div>
             <div class="field full" style="margin-bottom:10px">
-              <label>ID / URL Spreadsheet (opsional, baca langsung)</label>
+              <label>ID / URL Spreadsheet (fallback baca langsung)</label>
               <input id="setSheet" placeholder="https://docs.google.com/spreadsheets/d/…"/>
+              <span class="hint">Jika URL <code>/exec</code> kosong atau gangguan, aplikasi otomatis membaca data asli dari Spreadsheet ini.</span>
             </div>
             <div class="field full" style="margin-bottom:10px">
               <label>Tab aktif</label>
-              <input id="setTab" placeholder="Sheet1"/>
+              <input id="setTab" placeholder="ProductionLine"/>
             </div>
-            <div style="display:flex;gap:8px"><button class="btn primary" id="btnSaveSet">Simpan & muat ulang</button>
-              <button class="btn ghost" id="btnSetupHelp">Panduan backend</button></div>
+            <div id="connDiag" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--bg-2);font-size:11.8px;line-height:1.5">Memeriksa status koneksi…</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn primary" id="btnSaveSet">Simpan &amp; muat ulang</button>
+              <button class="btn" id="btnTestConn" type="button">🔌 Uji koneksi</button>
+              <button class="btn ghost" id="btnSetupHelp" type="button">Panduan backend</button>
+            </div>
           </div>
           <div class="card">
             <div class="cardHead"><div><h3>Tampilan & kop laporan</h3><div class="sub">tema, aksen, identitas</div></div></div>
@@ -474,7 +479,16 @@ tbody tr:hover td.stick2{background:color-mix(in srgb,var(--accent) 4%,var(--car
 <div class="toastWrap" id="toastWrap"></div>
 
 <script>
-const CFG = {"sheetId":"","sheetName":"Sheet1","title":"Ryan — Data App","accent":"#0ea5e9","scriptUrl":"https://script.google.com/macros/s/AKfycbwfTgK9QkLqficuk5BF4g1zZoD5SBJCEJFT6YDdrqjYGOm6kMt_B74mBlnhXCuRAMpL9g/exec"};
+const CFG = {
+  version: "v5",
+  sheetId: "1jCzqZUkb18s0Ssgm0EHkCmSug0upgPuIhhfGBiNG4Us",
+  sheetName: "ProductionLine",
+  defaultTabs: ["ProductionLine", "Sheet1"],
+  title: "Ryan — Data App",
+  accent: "#0ea5e9",
+  scriptUrl: ""
+};
+const DEAD_SCRIPT_IDS = ["AKfycbwfTgK9QkLqficuk5BF4g1zZoD5SBJCEJFT6YDdrqjYGOm6kMt_B74mBlnhXCuRAMpL9g"];
 
 /* ---------------- helpers ---------------- */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -499,15 +513,44 @@ const fmtCompact = (n) => {
 };
 const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
+const genUuid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('id-' + Date.now().toString(36) + '-' + uid());
+const pad2 = (n) => String(n).padStart(2, '0');
+const nowIsoDate = () => { const d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
+const nowIsoStamp = () => { const d = new Date(); return nowIsoDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()); };
 const PALETTE = ['#0ea5e9','#22c55e','#f59e0b','#8b5cf6','#ef4444','#14b8a6','#3b82f6','#e11d48','#84cc16','#f97316'];
+
+function fmtCellVal(v) {
+  if (v === null || v === undefined) return '';
+  const s = String(v);
+  // Normalisasi string ISO UTC dari Apps Script getValues() (mis. 2026-08-31T17:00:00.000Z -> waktu lokal)
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(s)) {
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) {
+      const ds = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      const ts = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+      return ts === '00:00:00' ? ds : ds + ' ' + ts;
+    }
+  }
+  return s;
+}
 
 function parseDate(v) {
   const s = norm(v);
   if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
+    const dt = new Date(s);
+    return isNaN(dt.getTime()) ? null : dt;
+  }
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
   m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
-  if (m) { let y = +m[3]; if (y < 100) y += 2000; return new Date(y, +m[2] - 1, +m[1]); }
+  if (m) {
+    let y = +m[3]; if (y < 100) y += 2000;
+    const p1 = +m[1], p2 = +m[2];
+    if (p1 > 12) return new Date(y, p2 - 1, p1);
+    if (p2 > 12) return new Date(y, p1 - 1, p2);
+    return new Date(y, p2 - 1, p1);
+  }
   const d = new Date(s);
   return isNaN(d.getTime()) ? null : d;
 }
@@ -518,18 +561,53 @@ const ymLabel = (k) => { const [y, m] = k.split('-'); return MONTHS[+m - 1] + ' 
 /* ---------------- state ---------------- */
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('ryan.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('ryan.' + k, JSON.stringify(v)); } catch (e) {} },
+  set(k, v) { try { localStorage.setItem('ryan.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   del(k) { try { localStorage.removeItem('ryan.' + k); } catch (e) {} }
 };
+
+function saveCache(tab, header, rows) {
+  if (!LS.set('cache:' + tab, { header, rows: rows.slice(-5000) })) {
+    LS.set('cache:' + tab, { header, rows: rows.slice(-1500) });
+  }
+}
+
+// Migrasi otomatis agar URL /exec lama yang sudah 404 & tab Sheet1 kosong tidak nyangkut di browser
+(function migrateConfig() {
+  const savedUrl = norm(LS.get('scriptUrl', ''));
+  if (savedUrl && DEAD_SCRIPT_IDS.some((id) => savedUrl.includes(id))) {
+    LS.del('scriptUrl');
+  }
+  if (LS.get('cfgVer', '') !== CFG.version) {
+    if (!norm(LS.get('sheetId', '')) && CFG.sheetId) LS.set('sheetId', CFG.sheetId);
+    const prevTab = LS.get('tab', '');
+    if (!prevTab || prevTab === 'Sheet1') LS.set('tab', CFG.sheetName);
+    const prevTabs = LS.get('tabs', null);
+    const merged = Array.from(new Set([...(CFG.defaultTabs || []), ...(Array.isArray(prevTabs) ? prevTabs : [])])).filter(Boolean);
+    LS.set('tabs', merged);
+    LS.set('cfgVer', CFG.version);
+  }
+  // Dukungan override cepat lewat query URL (?scriptUrl=...&sheetId=...&tab=...)
+  try {
+    const qp = new URLSearchParams(location.search);
+    if (qp.get('scriptUrl')) LS.set('scriptUrl', qp.get('scriptUrl').trim());
+    if (qp.get('sheetId')) LS.set('sheetId', qp.get('sheetId').trim());
+    if (qp.get('tab')) LS.set('tab', qp.get('tab').trim());
+  } catch (e) {}
+})();
+
 const S = {
-  page: 'dashboard', header: [], rows: [], view: [], q: '', colF: {}, sort: { c: -1, d: 1 },
-  types: [], numCols: [], catCols: [], dateCol: -1, keyCol: 0, mode: 'demo',
-  dirty: {}, pg: 0, size: 100, tab: CFG.sheetName, tabs: [], month: '', groupCol: -1,
+  page: 'dashboard', header: [], colLabels: [], rows: [], view: [], q: '', colF: {}, sort: { c: -1, d: 1 },
+  types: [], numCols: [], sumCol: -1, catCols: [], dateCols: [], timeCols: [], dateCol: -1, keyCol: 0, mode: 'demo',
+  lastErr: '', lastLatency: 0,
+  dirty: {}, pg: 0, size: 100, tab: LS.get('tab', CFG.sheetName), tabs: [], month: '', groupCol: -1,
   company: LS.get('company', ''), addr: LS.get('addr', ''), repTitle: LS.get('repTitle', 'Laporan Data'),
-  accent: LS.get('accent', CFG.accent), scriptUrl: LS.get('scriptUrl', CFG.scriptUrl || ''), sheetId: CFG.sheetId || '',
+  accent: LS.get('accent', CFG.accent),
+  scriptUrl: LS.get('scriptUrl', CFG.scriptUrl || ''),
+  sheetId: LS.get('sheetId', CFG.sheetId || ''),
   pending: LS.get('pending', []), editing: null,
   logo: LS.get('logo', ''), userName: LS.get('userName', 'eko.rianto'), userMail: LS.get('userMail', 'Administrator')
 };
+const colLabel = (c) => S.colLabels[c] || S.header[c] || ('Kolom ' + (c + 1));
 
 /* ---------------- toast & modal ---------------- */
 function toast(msg, kind) {
@@ -538,7 +616,7 @@ function toast(msg, kind) {
   el.textContent = msg;
   $('#toastWrap').appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
-  setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 260); }, 3200);
+  setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 260); }, 3600);
 }
 function openModal(title, html, foot) {
   $('#mTitle').textContent = title;
@@ -550,43 +628,90 @@ function closeModal() { $('#modal').classList.remove('on'); $('#scrim').classLis
 $('#mClose').onclick = closeModal;
 $('#scrim').onclick = () => { closeModal(); document.body.classList.remove('navOpen'); };
 
-/* ---------------- data loading ---------------- */
+/* ---------------- data loading & connection ---------------- */
 function demoData() {
-  const cats = ['Produksi','Quality Control','Maintenance','Logistik','Engineering','Administrasi'];
-  const stat = ['Selesai','Proses','Pending'];
-  const head = ['No','Tanggal','Kategori','Deskripsi','Jumlah','Status','PIC'];
+  const cats = ['PU POURING','PACKING','LASTING','STITCHING'];
+  const shifts = ['Group A - Rofi','Group A - Irvan','Group B - Rian Permana','Group B - Rian Aprianto'];
+  const prods = ['GOLIATH 39','GOLIATH 40','GOLIATH 41','GOLIATH 42','ARGON 6IN 43','TROY 41'];
+  const head = ['ID','Tanggal','Line','Shift','JamKerja','NoProduk','Qty','Rijeck','SubmittedBy'];
   const rows = [];
   const now = new Date();
-  for (let i = 0; i < 1200; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - Math.floor(i / 100), 1 + (i * 7) % 27);
+  for (let i = 0; i < 200; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - Math.floor(i / 60), 1 + (i * 5) % 27);
     rows.push([
-      'R-' + String(1000 + i),
+      'DEMO-' + String(1000 + i),
       d.toISOString().slice(0, 10),
       cats[i % cats.length],
-      ['Perawatan mesin line ' + (1 + i % 5), 'Inspeksi harian', 'Pengiriman bahan', 'Kalibrasi alat', 'Rapat koordinasi'][i % 5],
-      String(50 + ((i * 37) % 900)),
-      stat[i % stat.length],
-      ['Andi','Budi','Citra','Dewi','Eko','Fajar'][i % 6]
+      shifts[i % shifts.length],
+      '16',
+      prods[i % prods.length],
+      String(40 + ((i * 29) % 260)),
+      String(i % 7 === 0 ? 1 : 0),
+      ['Anggi Dhamara','Fitriyah','Mila haryani','Wawan halwani'][i % 4]
     ]);
   }
   return { header: head, rows: rows };
 }
 
-async function fetchScript(sheet) {
-  const base = S.scriptUrl.trim();
-  const u = base + (base.includes('?') ? '&' : '?') + 'action=list&sheet=' + encodeURIComponent(sheet || S.tab) + '&t=' + Date.now();
-  const res = await fetch(u, { method: 'GET', redirect: 'follow' });
-  const txt = await res.text();
-  let j; try { j = JSON.parse(txt); } catch (e) { throw new Error('Respons backend bukan JSON (pastikan akses "Anyone").'); }
-  if (!j.ok) throw new Error(j.error || 'Backend menolak permintaan');
-  return { header: j.header || [], rows: j.rows || [], sheet: j.sheet || sheet };
+function checkScriptUrlFormat(url) {
+  const u = norm(url);
+  if (!u) return { valid: false, reason: 'URL Web App (/exec) belum diisi.' };
+  if (/\/dev(\?|$)/.test(u)) return { valid: false, reason: 'URL berakhiran /dev hanya bisa diakses pemilik saat login. Gunakan URL deployment berakhiran /exec.' };
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/i.test(u)) {
+    return { valid: false, reason: 'Format URL harus https://script.google.com/macros/s/.../exec' };
+  }
+  return { valid: true, reason: '' };
 }
-async function fetchGviz(sheet) {
-  const u = 'https://docs.google.com/spreadsheets/d/' + S.sheetId + '/gviz/tq?tqx=out:csv&sheet=' +
-    encodeURIComponent(sheet) + '&headers=1&t=' + Date.now();
-  const res = await fetch(u, { redirect: 'follow' });
+
+function diagnoseFetchError(err, url) {
+  const msg = String(err && err.message ? err.message : err);
+  const chk = checkScriptUrlFormat(url);
+  if (!chk.valid) return chk.reason;
+  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
+    return 'Gagal menghubungi Web App (CORS / 404). Pastikan URL /exec terbaru masih aktif dan "Who has access" diset ke "Anyone".';
+  }
+  return msg;
+}
+
+async function fetchScript(sheet) {
+  const base = norm(S.scriptUrl);
+  const chk = checkScriptUrlFormat(base);
+  if (!chk.valid) throw new Error(chk.reason);
+  const targetSheet = sheet || S.tab;
+  const u = base + (base.includes('?') ? '&' : '?') + 'action=list&sheet=' + encodeURIComponent(targetSheet) + '&t=' + Date.now();
+  const t0 = performance.now();
+  let res;
+  try {
+    res = await fetch(u, { method: 'GET', redirect: 'follow', credentials: 'omit' });
+  } catch (e) {
+    throw new Error(diagnoseFetchError(e, base));
+  }
+  S.lastLatency = Math.round(performance.now() - t0);
+  if (!res.ok) {
+    throw new Error('Web App mengembalikan HTTP ' + res.status + ' (deployment mungkin terhapus/kadaluarsa — buat deployment /exec baru).');
+  }
   const txt = await res.text();
-  if (/<!doctype html/i.test(txt.slice(0, 300))) throw new Error('Spreadsheet belum publik — set "Anyone with the link".');
+  let j;
+  try { j = JSON.parse(txt); }
+  catch (e) { throw new Error('Respons Web App bukan JSON (pastikan "Who has access: Anyone").'); }
+  if (!j.ok) throw new Error(j.error || 'Backend menolak permintaan');
+  if (Array.isArray(j.sheets) && j.sheets.length) {
+    const merged = Array.from(new Set([...j.sheets, ...S.tabs])).filter(Boolean);
+    S.tabs = merged; LS.set('tabs', merged); renderTabs();
+  }
+  return { header: j.header || j.headers || [], rows: j.rows || j.data || [], sheet: j.sheet || targetSheet, sheets: j.sheets || [] };
+}
+
+async function fetchGviz(sheet) {
+  if (!norm(S.sheetId)) throw new Error('ID Spreadsheet kosong.');
+  const u = 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(norm(S.sheetId)) + '/gviz/tq?tqx=out:csv&sheet=' +
+    encodeURIComponent(sheet) + '&headers=1&t=' + Date.now();
+  const t0 = performance.now();
+  const res = await fetch(u, { method: 'GET', redirect: 'follow', credentials: 'omit' });
+  S.lastLatency = Math.round(performance.now() - t0);
+  if (!res.ok) throw new Error('Spreadsheet mengembalikan HTTP ' + res.status);
+  const txt = await res.text();
+  if (/<!doctype html/i.test(txt.slice(0, 300))) throw new Error('Spreadsheet belum publik — set berbagi ke "Anyone with the link".');
   return csvParse(txt);
 }
 function csvParse(txt) {
@@ -606,71 +731,247 @@ function csvParse(txt) {
 }
 
 function detect() {
-  S.numCols = []; S.catCols = []; S.dateCol = -1;
+  S.numCols = []; S.catCols = []; S.dateCols = []; S.timeCols = []; S.dateCol = -1; S.sumCol = -1;
   const keyRe = /^(no|nomor|id|kode|code|key|invoice|sku)$/i;
+  const codeRe = /^(id|no|nomor|kode|code|key|invoice|sku|article|artikel|barcode|nik|npwp|telp|telepon|phone|hp|wa)$/i;
+  const dateHeaderRe = /^(tanggal|tgl|date|waktu|createdat|updatedat|timestamp|created_at|updated_at)$/i;
+  const primarySumRe = /^(qty|quantity|jumlah|total|nilai|nominal|output|hasil|produksi|harga|biaya|amount|omzet|revenue|sales|volume|berat)$/i;
+  const noteHeaderRe = /^(keterangan|catatan|deskripsi|description|notes?|komentar|alamat|remark|remarks)$/i;
+  const prefCatRe = /^(line|kategori|category|divisi|departemen|bagian|shift|grup|group|status|produk|noproduk|tipe|jenis|pic|submittedby|operator)$/i;
+
   const k = S.header.findIndex((h) => keyRe.test(norm(h)));
   S.keyCol = k >= 0 ? k : 0;
-  const sample = S.rows.slice(0, 300);
+
+  // Disambiguasi label kolom duplikat (mis. dua kolom bernama "Tanggal" di ProductionLine)
+  const counts = {};
+  S.header.forEach((h) => { counts[h] = (counts[h] || 0) + 1; });
+  const sample = S.rows.slice(0, 400);
   const cand = [];
+
   S.header.forEach((h, c) => {
-    let nums = 0, dates = 0, filled = 0;
+    let nums = 0, dates = 0, withTime = 0, pureIsoDate = 0, filled = 0;
     const uniq = new Set();
     sample.forEach((r) => {
-      const v = r[c];
-      if (norm(v) === '') return;
+      const v = norm(r[c]);
+      if (!v) return;
       filled++;
-      uniq.add(norm(v));
-      if (parseDate(v) && /\d{4}|\//.test(norm(v))) dates++;
-      else if (isNum(v)) nums++;
+      uniq.add(v);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { dates++; pureIsoDate++; }
+      else if (parseDate(v) && (/\d{4}|\//.test(v)) && (dateHeaderRe.test(h) || /\d{4}-\d{1,2}-\d{1,2}/.test(v) || /\d{1,2}\/\d{1,2}\/\d{4}/.test(v))) {
+        dates++;
+        if (/\d{1,2}:\d{2}/.test(v)) withTime++;
+      } else if (isNum(v)) {
+        nums++;
+      }
     });
-    if (!filled) return;
-    if (dates / filled > 0.7 && S.dateCol < 0 && c !== S.keyCol) { S.dateCol = c; return; }
-    if (nums / filled > 0.75) { S.numCols.push(c); return; }
+
     if (c === S.keyCol) return;
-    cand.push({ c, u: uniq.size });
+    if (!filled) {
+      if (dateHeaderRe.test(h)) S.dateCols.push(c);
+      return;
+    }
+    if (dates / filled > 0.7) {
+      S.dateCols.push(c);
+      if (withTime / dates > 0.5 || /^(createdat|updatedat|timestamp|waktu)$/i.test(h)) S.timeCols.push(c);
+      // Utamakan kolom tanggal murni (YYYY-MM-DD, bukan CreatedAt/UpdatedAt/timestamp) sebagai S.dateCol utama
+      if (S.dateCol < 0) S.dateCol = c;
+      else if (pureIsoDate / dates > 0.7 && !/^(createdat|updatedat|timestamp)$/i.test(h)) S.dateCol = c;
+      return;
+    }
+    if (nums / filled > 0.75 && !codeRe.test(h)) {
+      S.numCols.push(c);
+      return;
+    }
+    cand.push({ c, u: uniq.size, pref: prefCatRe.test(h) ? 0 : (noteHeaderRe.test(h) ? 2 : 1) });
   });
-  // kolom kategorikal: utamakan yang punya sedikit nilai unik (2..20), sisanya menyusul
+
+  // Label ramah bila ada nama kolom kembar (tanpa mengubah S.header asli untuk sinkronisasi Sheets)
+  const usedLabels = {};
+  S.colLabels = S.header.map((h, c) => {
+    let lbl = (counts[h] > 1 && S.timeCols.includes(c)) ? (h + ' (Waktu)') : h;
+    usedLabels[lbl] = (usedLabels[lbl] || 0) + 1;
+    return usedLabels[lbl] > 1 ? lbl + ' (' + usedLabels[lbl] + ')' : lbl;
+  });
+
+  // Pilih kolom metrik angka utama (utamakan Qty / Jumlah / Nilai dibanding JamKerja / Rijeck)
+  const preferredNum = S.numCols.find((c) => primarySumRe.test(S.header[c]));
+  S.sumCol = preferredNum !== undefined ? preferredNum : (S.numCols[0] ?? -1);
+
+  // Urutkan kolom kategorikal: utamakan kolom bisnis (Line, Shift, Kategori...) berkardinalitas 2..35
   cand.sort((a, b) => {
-    const ra = a.u >= 2 && a.u <= 30 ? 0 : 1;
-    const rb = b.u >= 2 && b.u <= 30 ? 0 : 1;
+    if (a.pref !== b.pref) return a.pref - b.pref;
+    const ra = a.u >= 2 && a.u <= 35 ? 0 : 1;
+    const rb = b.u >= 2 && b.u <= 35 ? 0 : 1;
     if (ra !== rb) return ra - rb;
     const da = Math.abs(a.u - 6), db = Math.abs(b.u - 6);
     return da - db || a.c - b.c;
   });
   S.catCols = cand.map((x) => x.c);
+  if (!S.catCols.length) S.catCols = S.header.map((_, i) => i).filter((i) => i !== S.keyCol && !S.dateCols.includes(i) && !S.numCols.includes(i)).slice(0, 3);
   if (!S.catCols.length) S.catCols = S.header.map((_, i) => i).slice(0, 3);
-  S.groupCol = S.catCols[0] ?? 0;
+  if (S.groupCol < 0 || !S.catCols.includes(S.groupCol)) S.groupCol = S.catCols[0] ?? 0;
 }
 
 function ingest(d) {
   S.header = (d.header || []).map((h, i) => norm(h) || 'Kolom ' + (i + 1));
-  S.rows = (d.rows || []).map((r) => S.header.map((_, i) => (r[i] === undefined || r[i] === null ? '' : r[i])));
+  S.rows = (d.rows || []).map((r) => S.header.map((_, i) => fmtCellVal(r[i])));
   detect();
   S.dirty = {}; S.pg = 0;
   buildFilters();
   apply();
 }
 
+function isTabEmptyData(d) {
+  if (!d) return true;
+  if (d.rows && d.rows.length > 0) return false;
+  return !d.header || !d.header.length || (d.header.length === 1 && !norm(d.header[0]));
+}
+
 async function loadAll(loud) {
   $('#modeText').textContent = 'memuat data…'; $('#dot').className = 'dot';
-  let data = null, err = '';
-  if (S.scriptUrl) {
-    try { data = await fetchScript(S.tab); S.mode = 'live'; }
-    catch (e) { err = e.message; }
+  let data = null, scriptErr = '', gvizErr = '';
+
+  if (norm(S.scriptUrl)) {
+    try {
+      data = await fetchScript(S.tab);
+      if (isTabEmptyData(data) && S.tab === 'Sheet1' && S.tabs.includes('ProductionLine')) {
+        S.tab = 'ProductionLine'; LS.set('tab', S.tab); renderTabs();
+        data = await fetchScript(S.tab);
+      }
+      S.mode = 'live';
+      S.lastErr = '';
+    } catch (e) {
+      scriptErr = e.message;
+      S.lastErr = scriptErr;
+    }
+  } else {
+    S.lastErr = '';
   }
-  if (!data && S.sheetId) {
-    try { data = await fetchGviz(S.tab); S.mode = 'local'; } catch (e) { err = e.message; }
+
+  if (!data && norm(S.sheetId)) {
+    try {
+      data = await fetchGviz(S.tab);
+      if (isTabEmptyData(data) && S.tab === 'Sheet1') {
+        const alt = await fetchGviz('ProductionLine').catch(() => null);
+        if (alt && alt.rows && alt.rows.length) {
+          S.tab = 'ProductionLine'; LS.set('tab', S.tab); renderTabs();
+          data = alt;
+        }
+      }
+      S.mode = 'local';
+    } catch (e) {
+      gvizErr = e.message;
+      if (!S.lastErr) S.lastErr = gvizErr;
+    }
   }
+
   if (!data) {
     const cached = LS.get('cache:' + S.tab, null);
     if (cached && cached.header && cached.header.length) { data = cached; S.mode = 'cache'; }
   }
   if (!data) { data = demoData(); S.mode = 'demo'; }
+
   ingest(data);
-  if (S.mode !== 'demo') LS.set('cache:' + S.tab, { header: S.header, rows: S.rows.slice(0, 5000) });
+  if (S.mode === 'live' || S.mode === 'local') saveCache(S.tab, S.header, S.rows);
   setModeUI();
-  if (loud) toast(err ? 'Backend: ' + err + ' — memakai ' + (S.mode === 'cache' ? 'cache' : 'data contoh') : 'Data dimuat: ' + S.rows.length + ' baris', err ? 'err' : 'ok');
-  if (err) console.warn('ryan:', err);
+  renderConnDiag();
+
+  if (loud) {
+    if (S.mode === 'live') {
+      toast('Terhubung penuh (baca & tulis): ' + fmtNum(S.rows.length) + ' baris dari ' + S.tab, 'ok');
+    } else if (S.mode === 'local') {
+      toast(scriptErr
+        ? 'Web App gagal (' + scriptErr + ') — membaca langsung ' + fmtNum(S.rows.length) + ' baris dari Spreadsheet'
+        : 'Terhubung ke Google Sheets (' + fmtNum(S.rows.length) + ' baris · baca langsung). Isi URL /exec untuk simpan langsung.',
+        scriptErr ? 'err' : 'ok');
+    } else {
+      const reason = scriptErr || gvizErr || 'belum dikonfigurasi';
+      toast('Koneksi belum aktif (' + reason + ') — memakai ' + (S.mode === 'cache' ? 'cache lokal' : 'data contoh'), 'err');
+    }
+  }
+  if (scriptErr || gvizErr) console.warn('ryan conn:', { scriptErr, gvizErr });
+}
+
+function renderConnDiag() {
+  const box = $('#connDiag'), badge = $('#connBadge');
+  if (!box) return;
+  const hasScript = !!norm(S.scriptUrl);
+  const hasSheet = !!norm(S.sheetId);
+  if (badge) {
+    const bMap = {
+      live: ['ok', 'Live · Baca & Tulis'],
+      local: ['acc', 'Baca Langsung'],
+      cache: ['warn', 'Cache Lokal'],
+      demo: ['warn', 'Mode Demo']
+    };
+    const [cls, txt] = bMap[S.mode] || ['', S.mode];
+    badge.className = 'badge ' + cls;
+    badge.textContent = txt;
+  }
+  const lines = [];
+  if (S.mode === 'live') {
+    lines.push('<div>✅ <b>Web App Apps Script aktif</b> (' + S.lastLatency + ' ms) — siap <b>baca, tambah, ubah, dan hapus</b> langsung di tab <code>' + esc(S.tab) + '</code> (' + fmtNum(S.rows.length) + ' baris).</div>');
+  } else if (hasScript && S.lastErr) {
+    lines.push('<div style="color:var(--danger)">❌ <b>Web App gagal:</b> ' + esc(S.lastErr) + '</div>');
+  } else {
+    lines.push('<div>ℹ️ <b>Web App (/exec) belum diisi</b> — tempel URL deployment Apps Script berakhiran <code>/exec</code> lalu klik <b>Simpan &amp; muat ulang</b> untuk mengaktifkan tulis langsung ke Sheet.</div>');
+  }
+  if (S.mode === 'local') {
+    lines.push('<div style="margin-top:4px">📗 <b>Spreadsheet terhubung (baca langsung):</b> memuat <b>' + fmtNum(S.rows.length) + ' baris × ' + S.header.length + ' kolom</b> dari tab <code>' + esc(S.tab) + '</code>. Perubahan baru disimpan di antrean lokal sampai URL <code>/exec</code> diisi.</div>');
+  } else if (hasSheet && S.mode !== 'live') {
+    lines.push('<div style="margin-top:4px">📄 ID Spreadsheet: <code>' + esc(S.sheetId) + '</code></div>');
+  }
+  box.innerHTML = lines.join('');
+}
+
+async function testConnection() {
+  const urlIn = $('#setScript') ? $('#setScript').value.trim() : S.scriptUrl;
+  const sheetRaw = $('#setSheet') ? $('#setSheet').value.trim() : S.sheetId;
+  const sid = (sheetRaw.match(/\/d\/([A-Za-z0-9\-_]+)/) || [, sheetRaw])[1] || '';
+  const tab = ($('#setTab') && $('#setTab').value.trim()) || S.tab || CFG.sheetName;
+  const box = $('#connDiag');
+  if (box) box.innerHTML = '⏳ Menguji koneksi ke Web App &amp; Google Sheets…';
+
+  const out = [];
+  if (urlIn) {
+    const chk = checkScriptUrlFormat(urlIn);
+    if (!chk.valid) {
+      out.push('<div style="color:var(--danger)">❌ <b>URL Web App:</b> ' + esc(chk.reason) + '</div>');
+    } else {
+      try {
+        const t0 = performance.now();
+        const u = urlIn + (urlIn.includes('?') ? '&' : '?') + 'action=list&sheet=' + encodeURIComponent(tab) + '&t=' + Date.now();
+        const res = await fetch(u, { method: 'GET', redirect: 'follow', credentials: 'omit' });
+        const ms = Math.round(performance.now() - t0);
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' — deployment /exec tidak ditemukan (404).');
+        const j = JSON.parse(await res.text());
+        if (!j.ok) throw new Error(j.error || 'Ditolak oleh backend');
+        const rowsN = (j.rows || j.data || []).length;
+        const tabsInfo = Array.isArray(j.sheets) ? ' · Tab tersedia: ' + j.sheets.map(esc).join(', ') : '';
+        out.push('<div style="color:var(--ok)">✅ <b>Web App (/exec) OK</b> (' + ms + ' ms) — tab <code>' + esc(j.sheet || tab) + '</code> terbaca (' + fmtNum(rowsN) + ' baris)' + tabsInfo + '. Klik <b>Simpan &amp; muat ulang</b> untuk menerapkan.</div>');
+        toast('Uji koneksi Web App berhasil (' + ms + ' ms)', 'ok');
+      } catch (e) {
+        const msg = diagnoseFetchError(e, urlIn);
+        out.push('<div style="color:var(--danger)">❌ <b>Web App (/exec) gagal:</b> ' + esc(msg) + '</div>');
+        toast('Uji Web App gagal: ' + msg, 'err');
+      }
+    }
+  } else {
+    out.push('<div>⚠️ <b>URL Web App (/exec) masih kosong</b> — isi URL deployment Apps Script Anda untuk mengaktifkan simpan/edit/hapus ke Google Sheets.</div>');
+  }
+
+  if (sid) {
+    try {
+      const prevId = S.sheetId; S.sheetId = sid;
+      const d = await fetchGviz(tab);
+      S.sheetId = prevId;
+      out.push('<div style="margin-top:4px;color:var(--ok)">✅ <b>Baca langsung Spreadsheet OK:</b> tab <code>' + esc(tab) + '</code> memiliki <b>' + fmtNum(d.rows.length) + ' baris × ' + d.header.length + ' kolom</b>.</div>');
+      if (!urlIn) toast('Baca Spreadsheet OK (' + fmtNum(d.rows.length) + ' baris)', 'ok');
+    } catch (e) {
+      out.push('<div style="margin-top:4px;color:var(--danger)">❌ <b>Baca langsung Spreadsheet gagal:</b> ' + esc(e.message) + '</div>');
+    }
+  }
+  if (box) box.innerHTML = out.join('');
 }
 
 function initials(t) {
@@ -702,16 +1003,17 @@ function paintUser() {
 }
 
 function setModeUI() {
-  const map = { live: ['live', 'Terhubung · baca & tulis'], local: ['live', 'Terhubung · baca saja'], cache: ['', 'Mode cache'], demo: ['', 'Data contoh (demo)'] };
+  const map = { live: ['live', 'Terhubung · baca & tulis'], local: ['live', 'Sheet langsung · baca saja'], cache: ['', 'Mode cache'], demo: ['', 'Data contoh (demo)'] };
   const [cls, txt] = map[S.mode] || ['', S.mode];
   $('#dot').className = 'dot ' + cls;
   $('#modeText').textContent = txt;
   $('#updText').textContent = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-  $('#inputMode').textContent = S.mode === 'live' ? 'Live' : 'Lokal';
+  $('#inputMode').textContent = S.mode === 'live' ? 'Live · Google Sheets' : 'Antrean lokal';
+  $('#inputMode').className = 'badge ' + (S.mode === 'live' ? 'ok' : 'warn');
   $('#brandSub').textContent = S.tab + ' · Google Sheets';
   $('#tabFoot').textContent = S.tab;
   const chip = $('#chipText'), d2 = $('#dot2');
-  if (chip) chip.textContent = txt;
+  if (chip) chip.textContent = txt + (S.pending.length ? ' · ' + S.pending.length + ' antre' : '');
   if (d2) d2.className = 'dot ' + cls;
 }
 
@@ -729,16 +1031,20 @@ function buildFilters() {
     const th = document.createElement('th');
     th.className = 'sortable' + (S.numCols.includes(c) ? ' num' : '') + (c === 0 ? ' stick2' : '');
     th.dataset.c = c;
-    th.innerHTML = esc(h) + ' <span class="arw">↕</span>';
+    th.innerHTML = esc(colLabel(c)) + ' <span class="arw">↕</span>';
     th.onclick = () => { S.sort = { c, d: S.sort.c === c ? -S.sort.d : 1 }; apply(); };
     hr.appendChild(th);
     const ft = document.createElement('th');
     if (c === 0) ft.className = 'stick2';
     const uniq = new Set();
-    for (let i = 0; i < Math.min(S.rows.length, 400) && uniq.size < 13; i++) uniq.add(norm(S.rows[i][c]));
-    if (uniq.size > 1 && uniq.size <= 12) {
+    for (let i = 0; i < Math.min(S.rows.length, 600) && uniq.size < 15; i++) {
+      const val = norm(S.rows[i][c]);
+      if (val) uniq.add(val);
+    }
+    if (uniq.size > 1 && uniq.size <= 14 && !S.dateCols.includes(c) && !S.numCols.includes(c)) {
       const sel = document.createElement('select');
-      sel.innerHTML = '<option value="">Semua</option>' + Array.from(uniq).map((u) => '<option>' + esc(u) + '</option>').join('');
+      const sorted = Array.from(uniq).sort((a, b) => a.localeCompare(b, 'id'));
+      sel.innerHTML = '<option value="">Semua</option>' + sorted.map((u) => '<option value="' + esc(u) + '">' + esc(u) + '</option>').join('');
       sel.onchange = () => { S.colF[c] = sel.value; S.pg = 0; apply(); };
       ft.appendChild(sel);
     } else {
@@ -772,7 +1078,7 @@ function apply() {
       const A = a[c], B = b[c];
       if (S.numCols.includes(c)) return (parseNum(A) - parseNum(B)) * d;
       const da = parseDate(A), db = parseDate(B);
-      if (S.dateCol === c && da && db) return (da - db) * d;
+      if (S.dateCols.includes(c) && da && db) return (da - db) * d;
       return String(A).localeCompare(String(B), 'id') * d;
     });
   }
@@ -782,7 +1088,7 @@ function apply() {
 /* ---------------- KPI + charts ---------------- */
 function aggregate() {
   const rs = S.view;
-  const sumCol = S.numCols[0] ?? -1;
+  const sumCol = S.sumCol >= 0 ? S.sumCol : (S.numCols[0] ?? -1);
   let sum = 0, filled = 0, cells = 0;
   rs.forEach((r) => {
     if (sumCol >= 0) sum += parseNum(r[sumCol]);
@@ -818,9 +1124,11 @@ function renderAll() {
   $('#kView').textContent = fmtNum(S.view.length);
   $('#kViewSub').textContent = S.view.length === S.rows.length ? 'tanpa filter' : 'difilter dari ' + fmtNum(S.rows.length);
   if (a.sumCol >= 0) {
-    $('#kSumLabel').firstChild.textContent = 'Total ' + S.header[a.sumCol] + ' ';
+    $('#kSumLabel').firstChild.textContent = 'Total ' + colLabel(a.sumCol) + ' ';
     $('#kSum').textContent = fmtCompact(a.sum);
-    $('#kSumSub').textContent = fmtNum(a.sum);
+    const otherNums = S.numCols.filter((c) => c !== a.sumCol).slice(0, 2)
+      .map((c) => colLabel(c) + ': ' + fmtNum(S.view.reduce((s, r) => s + parseNum(r[c]), 0)));
+    $('#kSumSub').textContent = fmtNum(a.sum) + (otherNums.length ? ' · ' + otherNums.join(' · ') : '');
   } else { $('#kSumLabel').firstChild.textContent = 'Total nilai '; $('#kSum').textContent = '—'; $('#kSumSub').textContent = 'tidak ada kolom angka'; }
   $('#kFill').textContent = a.fill + '%';
   $('#kFillSub').textContent = 'kelengkapan ' + S.header.length + ' kolom';
@@ -833,8 +1141,8 @@ function renderAll() {
   drawBars($('#cBars2'), a, 260);
   drawHist($('#cHist'), a, 260);
   $('#trendBadge').textContent = a.months.size ? a.months.size + ' bulan' : 'tanpa tanggal';
-  $('#donutSub').textContent = a.catCol >= 0 ? S.header[a.catCol] : '—';
-  $('#histSub').textContent = a.sumCol >= 0 ? 'kolom ' + S.header[a.sumCol] : 'tidak ada kolom angka';
+  $('#donutSub').textContent = a.catCol >= 0 ? colLabel(a.catCol) : '—';
+  $('#histSub').textContent = a.sumCol >= 0 ? 'kolom ' + colLabel(a.sumCol) : 'tidak ada kolom angka';
   renderRecent();
   renderStatus();
   renderTable();
@@ -845,13 +1153,13 @@ function renderAll() {
 function renderStatus() {
   const el = $('#statusList'); if (!el) return;
   let c = S.catCols.length > 1 ? S.catCols[1] : S.catCols[0];
-  const primary = /(status|state|tahap|stage|progress|kondisi|level|prioritas)/i;
-  const secondary = /(kategori|tipe|type|jenis|grup|group)/i;
+  const primary = /(status|state|tahap|stage|progress|kondisi|level|prioritas|shift)/i;
+  const secondary = /(kategori|tipe|type|jenis|grup|group|line)/i;
   const find = (re) => S.header.findIndex((h, i) => re.test(norm(h)) && S.catCols.includes(i) && i !== S.catCols[0]);
   const named = find(primary) >= 0 ? find(primary) : find(secondary);
   if (named >= 0) c = named;
   if (c === undefined) { el.innerHTML = '<div class="hint">Tidak ada kolom kategorikal terdeteksi.</div>'; return; }
-  $('#statusSub').textContent = S.header[c];
+  $('#statusSub').textContent = colLabel(c);
   const map = new Map();
   S.view.forEach((r) => { const k = norm(r[c]) || '(kosong)'; map.set(k, (map.get(k) || 0) + 1); });
   const arr = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
@@ -866,14 +1174,15 @@ function renderRecent() {
   const box = $('#recentList');
   if (!S.view.length) { box.innerHTML = '<div class="hint">Belum ada baris.</div>'; return; }
   const rows = S.view.slice(-6).reverse();
-  box.innerHTML = rows.every(() => true) ? '<div style="display:flex;flex-direction:column;gap:8px">' + rows.map((r) => {
-    const cells = S.header.map((h, i) => ({ h, v: norm(r[i]) })).filter((x) => x.v);
-    const title = cells[1] ? cells[1].v : (cells[0] ? cells[0].v : '(tanpa judul)');
-    const sub = cells.filter((_, i) => i !== 1).slice(0, 3).map((x) => x.h + ': ' + x.v).join(' · ');
+  const titleIdx = S.header.findIndex((h) => /^(noproduk|produk|deskripsi|nama|item)$/i.test(h));
+  box.innerHTML = '<div style="display:flex;flex-direction:column;gap:8px">' + rows.map((r) => {
+    const cells = S.header.map((h, i) => ({ h: colLabel(i), v: norm(r[i]), i })).filter((x) => x.v && x.i !== S.keyCol);
+    const main = titleIdx >= 0 && norm(r[titleIdx]) ? norm(r[titleIdx]) : (cells[0] ? cells[0].v : '(tanpa judul)');
+    const sub = cells.filter((x) => x.v !== main).slice(0, 3).map((x) => x.h + ': ' + x.v).join(' · ');
     return '<div style="display:flex;gap:10px;align-items:flex-start;padding:8px;border-radius:10px;background:var(--bg-2)">' +
-      '<span class="badge acc">' + esc(S.tab) + '</span><div style="min-width:0"><div style="font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(title) + '</div>' +
+      '<span class="badge acc">' + esc(S.tab) + '</span><div style="min-width:0"><div style="font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(main) + '</div>' +
       '<div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(sub) + '</div></div></div>';
-  }).join('') + '</div>' : '';
+  }).join('') + '</div>';
 }
 
 /* -------- canvas charts -------- */
@@ -953,7 +1262,7 @@ function drawTrend(cv, a, h) {
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   });
   ctx.strokeStyle = cssVar('--ok'); ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
-  $('#trendSub').textContent = 'bar = jumlah baris · garis = ' + (a.sumCol >= 0 ? S.header[a.sumCol] : 'nilai');
+  $('#trendSub').textContent = 'bar = jumlah baris · garis = ' + (a.sumCol >= 0 ? colLabel(a.sumCol) : 'nilai');
 }
 function donutData(a) {
   const arr = Array.from(a.cats.entries()).map(([k, v]) => ({ k, ...v }));
@@ -995,7 +1304,7 @@ function drawDonut(cv, a, h, legendEl) {
   ctx.font = '700 19px sans-serif';
   ctx.fillText(fmtCompact(total), cx, cy + 2);
   ctx.font = '10.5px sans-serif'; ctx.fillStyle = cssVar('--muted');
-  ctx.fillText(a.sumCol >= 0 ? S.header[a.sumCol] : 'baris', cx, cy + 17);
+  ctx.fillText(a.sumCol >= 0 ? colLabel(a.sumCol) : 'baris', cx, cy + 17);
   ctx.textAlign = 'start';
   if (legendEl) legendEl.innerHTML = data.map((d, i) =>
     '<span><i style="background:' + PALETTE[i % PALETTE.length] + '"></i>' + esc(d.k.slice(0, 18)) + ' · ' + Math.round((a.sumCol >= 0 ? d.sum : d.n) / total * 100) + '%</span>').join('');
@@ -1069,10 +1378,10 @@ function renderTable() {
   const rowsHtml = slice.map((r, i) => {
     const realIdx = S.rows.indexOf(r);
     const cells = S.header.map((h, c) => {
-      const v = r[c];
-      const cls = (S.numCols.includes(c) ? 'num' : '') + (c === 0 ? ' stick2' : '');
       const key = realIdx + '|' + c;
       const isDirty = S.dirty[key] !== undefined;
+      const v = isDirty ? S.dirty[key] : r[c];
+      const cls = (S.numCols.includes(c) ? 'num' : '') + (c === 0 ? ' stick2' : '');
       return '<td class="' + cls + (isDirty ? ' edited' : '') + '" data-r="' + realIdx + '" data-c="' + c + '" contenteditable="true" spellcheck="false">' + esc(v) + '</td>';
     }).join('');
     return '<tr data-r="' + realIdx + '"><td class="rn stick">' + (start + i + 1) + '</td>' + cells +
@@ -1101,38 +1410,68 @@ function updateEditBar() {
 
 function deleteRow(i) {
   const r = S.rows[i]; if (!r) return;
+  const shown = S.header.map((h, c) => ({ h: colLabel(c), v: norm(r[c]) })).filter((x) => x.v).slice(0, 6);
   openModal('Hapus baris?',
-    '<p style="margin:0 0 10px">Baris ini akan dihapus dari tampilan' + (S.mode === 'live' ? ' dan dari Google Sheets.' : ' dan masuk antrean perubahan lokal.') + '</p>' +
+    '<p style="margin:0 0 10px">Baris #' + (i + 2) + ' akan dihapus dari tampilan' + (S.mode === 'live' ? ' dan langsung dari Google Sheets (' + esc(S.tab) + ').' : ' dan masuk antrean perubahan lokal.') + '</p>' +
     '<div style="background:var(--bg-2);padding:10px;border-radius:10px;font-size:12.5px">' +
-    S.header.slice(0, 5).map((h, c) => '<div><b>' + esc(h) + ':</b> ' + esc(norm(r[c])) + '</div>').join('') + '</div>',
+    shown.map((x) => '<div><b>' + esc(x.h) + ':</b> ' + esc(x.v) + '</div>').join('') + '</div>',
     '<button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn danger" id="mDel">Hapus</button>');
   $('#mDel').onclick = async () => {
     closeModal();
     const keyVal = norm(r[S.keyCol]);
+    const rowNumber = i + 2;
+    const reqPayload = { action: 'delete', sheet: S.tab, key: S.keyCol, keyValue: keyVal || '__ROW_' + rowNumber + '__', rowNumber, matchRow: r, row: r };
     S.rows.splice(i, 1);
+    saveCache(S.tab, S.header, S.rows);
     if (S.mode === 'live') {
-      const ok = await post({ action: 'delete', key: S.keyCol, keyValue: keyVal, row: r });
-      toast(ok ? 'Baris dihapus di Sheets' : 'Gagal hapus — dimasukkan ke antrean', ok ? 'ok' : 'err');
-      if (!ok) queue({ type: 'delete', keyValue: keyVal, row: r });
-    } else { queue({ type: 'delete', keyValue: keyVal, row: r }); toast('Dihapus lokal (antrean)', 'ok'); }
+      const res = await post(reqPayload);
+      toast(res.ok ? 'Baris dihapus di Google Sheets (' + S.tab + ')' : 'Gagal hapus (' + (res.error || 'gangguan') + ') — masuk antrean', res.ok ? 'ok' : 'err');
+      if (!res.ok) queue({ type: 'delete', sheet: S.tab, key: S.keyCol, keyValue: reqPayload.keyValue, rowNumber, matchRow: r, row: r });
+    } else {
+      queue({ type: 'delete', sheet: S.tab, key: S.keyCol, keyValue: reqPayload.keyValue, rowNumber, matchRow: r, row: r });
+      toast('Dihapus lokal (masuk antrean sinkronisasi)', 'ok');
+    }
     apply();
   };
 }
 
 async function post(payload) {
-  if (!S.scriptUrl) return false;
+  const url = norm(S.scriptUrl);
+  if (!url) return { ok: false, error: 'URL Web App belum diisi' };
+  const full = Object.assign({ sheet: S.tab }, payload);
   try {
-    const body = new URLSearchParams();
-    body.set('payload', JSON.stringify(payload));
-    const res = await fetch(S.scriptUrl, { method: 'POST', body: body, redirect: 'follow' });
-    const txt = await res.text();
-    const j = JSON.parse(txt);
-    return !!j.ok;
-  } catch (e) { console.warn(e); return false; }
+    // Kirim sebagai text/plain (CORS simple request tanpa preflight OPTIONS) agar e.postData.contents berupa JSON murni
+    const res1 = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(full),
+      redirect: 'follow',
+      credentials: 'omit'
+    });
+    const txt1 = await res1.text();
+    let j1 = null;
+    try { j1 = JSON.parse(txt1); } catch (e) {}
+    if (j1 && j1.ok) return { ok: true, data: j1 };
+
+    // Fallback ke x-www-form-urlencoded (payload=...) bila backend hanya membaca e.parameter.payload
+    if (!j1 || /payload|json|action|parse/i.test(String(j1.error || ''))) {
+      const form = new URLSearchParams();
+      form.set('payload', JSON.stringify(full));
+      const res2 = await fetch(url, { method: 'POST', body: form, redirect: 'follow', credentials: 'omit' });
+      const txt2 = await res2.text();
+      const j2 = JSON.parse(txt2);
+      return { ok: !!j2.ok, error: j2.error || '', data: j2 };
+    }
+    return { ok: false, error: (j1 && j1.error) || 'Backend menolak perubahan' };
+  } catch (e) {
+    console.warn('ryan post:', e);
+    return { ok: false, error: diagnoseFetchError(e, url) };
+  }
 }
 
 function queue(item) {
   item.at = Date.now();
+  if (!item.sheet) item.sheet = S.tab;
   S.pending.push(item);
   LS.set('pending', S.pending);
   renderPending();
@@ -1144,8 +1483,9 @@ function renderPending() {
   $('#pendList').innerHTML = n
     ? '<div style="display:flex;flex-direction:column;gap:6px">' + S.pending.slice(-6).map((p) => {
         const t = p.type === 'delete' ? 'Hapus' : p.type === 'update' ? 'Ubah' : 'Tambah';
+        const lbl = String(p.keyValue || '').replace(/^__ROW_(\d+)__$/, 'Baris #$1').slice(0, 22);
         return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:var(--bg-2)">' +
-          '<span><b>' + t + '</b> · ' + esc(String(p.keyValue || '').slice(0, 20)) + '</span>' +
+          '<span><b>' + t + '</b> · ' + esc(p.sheet || S.tab) + ' · ' + esc(lbl) + '</span>' +
           '<span class="hint">' + new Date(p.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + '</span></div>';
       }).join('') + '</div>'
     : '<div class="hint">Tidak ada perubahan tertunda.</div>';
@@ -1157,21 +1497,43 @@ function renderPending() {
 $('#btnSaveEdits').onclick = async () => {
   const entries = Object.entries(S.dirty);
   if (!entries.length) return;
-  let ok = 0, fail = 0;
+  // Gabungkan semua edit pada baris yang sama menjadi satu request update
+  const byRow = new Map();
   for (const [k, val] of entries) {
     const [ri, ci] = k.split('|').map(Number);
-    const row = S.rows[ri]; if (!row) continue;
-    const keyVal = norm(row[S.keyCol]);
-    const newRow = row.slice(); newRow[ci] = val;
+    if (!byRow.has(ri)) byRow.set(ri, []);
+    byRow.get(ri).push([ci, val]);
+  }
+  const updCol = S.header.findIndex((h) => /^updatedat|updated_at$/i.test(norm(h)));
+  let ok = 0, fail = 0, lastErr = '';
+  for (const [ri, changes] of byRow.entries()) {
+    const origRow = S.rows[ri]; if (!origRow) continue;
+    const origCopy = origRow.slice();
+    const newRow = origRow.slice();
+    for (const [ci, val] of changes) newRow[ci] = val;
+    if (updCol >= 0 && !changes.some(([ci]) => ci === updCol)) newRow[updCol] = nowIsoStamp();
+    const existingKey = norm(origCopy[S.keyCol]);
+    if (S.keyCol >= 0 && /^id$/i.test(norm(S.header[S.keyCol])) && !norm(newRow[S.keyCol])) {
+      newRow[S.keyCol] = genUuid();
+    }
+    const rowNumber = ri + 2;
+    const keyVal = existingKey || '__ROW_' + rowNumber + '__';
     S.rows[ri] = newRow;
     if (S.mode === 'live') {
-      const done = await post({ action: 'update', key: S.keyCol, keyValue: keyVal, row: newRow });
-      done ? ok++ : (fail++, queue({ type: 'update', keyValue: keyVal, row: newRow }));
-    } else { queue({ type: 'update', keyValue: keyVal, row: newRow }); ok++; }
+      const res = await post({ action: 'update', sheet: S.tab, key: S.keyCol, keyValue: keyVal, rowNumber, matchRow: origCopy, row: newRow });
+      if (res.ok) ok += changes.length;
+      else {
+        fail += changes.length; lastErr = res.error || '';
+        queue({ type: 'update', sheet: S.tab, key: S.keyCol, keyValue: keyVal, rowNumber, matchRow: origCopy, row: newRow });
+      }
+    } else {
+      queue({ type: 'update', sheet: S.tab, key: S.keyCol, keyValue: keyVal, rowNumber, matchRow: origCopy, row: newRow });
+      ok += changes.length;
+    }
   }
   S.dirty = {};
-  toast(ok + ' sel disimpan' + (fail ? ' · ' + fail + ' gagal, masuk antrean' : ''), fail ? 'err' : 'ok');
-  LS.set('cache:' + S.tab, { header: S.header, rows: S.rows.slice(0, 5000) });
+  toast(ok + ' sel disimpan' + (fail ? ' · ' + fail + ' masuk antrean' + (lastErr ? ' (' + lastErr + ')' : '') : ''), fail ? 'err' : 'ok');
+  saveCache(S.tab, S.header, S.rows);
   apply();
 };
 $('#btnClearF').onclick = () => { S.colF = {}; S.q = ''; $('#q').value = ''; S.sort = { c: -1, d: 1 }; S.pg = 0; buildFilters(); apply(); toast('Filter direset'); };
@@ -1179,7 +1541,7 @@ $('#pgPrev').onclick = () => { if (S.pg > 0) { S.pg--; renderTable(); } };
 $('#pgNext').onclick = () => { if ((S.pg + 1) * S.size < S.view.length) { S.pg++; renderTable(); } };
 $('#pgSize').onchange = (e) => { S.size = +e.target.value; S.pg = 0; renderTable(); };
 $('#btnCols').onclick = () => {
-  openModal('Kolom terlihat', S.header.map((h, i) => '<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="checkbox" checked disabled> ' + esc(h) + ' <span class="hint">' + (S.numCols.includes(i) ? 'angka' : S.dateCol === i ? 'tanggal' : 'teks') + '</span></label>').join(''), '<button class="btn primary" onclick="closeModal()">Tutup</button>');
+  openModal('Kolom terlihat (' + S.header.length + ')', S.header.map((h, i) => '<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="checkbox" checked disabled> ' + esc(colLabel(i)) + ' <span class="hint">' + (S.numCols.includes(i) ? 'angka' : S.dateCols.includes(i) ? 'tanggal/waktu' : 'teks') + '</span></label>').join(''), '<button class="btn primary" onclick="closeModal()">Tutup</button>');
 };
 
 /* ---------------- input form ---------------- */
@@ -1190,31 +1552,44 @@ function uniqueVals(c, limit) {
   return { arr: arr.slice(0, limit), more: arr.length > limit };
 }
 
+function isAutoMetaCol(i) {
+  const h = norm(S.header[i]);
+  return /^(createdat|updatedat|created_at|updated_at)$/i.test(h) || (S.timeCols.includes(i) && i !== S.dateCol);
+}
+
 function renderForm() {
   const f = $('#formNew'); if (!f) return;
+  const autoId = S.keyCol >= 0 && /^id$/i.test(norm(S.header[S.keyCol]));
   f.innerHTML = S.header.map((h, i) => {
-    const req = i === S.keyCol ? '<span class="req">*</span>' : '';
-    const isDate = S.dateCol === i;
+    const lblText = colLabel(i);
+    const req = (i === S.keyCol && !autoId) ? '<span class="req">*</span>' : '';
+    const isDate = S.dateCol === i || (S.dateCols.includes(i) && !S.timeCols.includes(i));
     const numeric = S.numCols.includes(i);
-    const label = '<label for="nf' + i + '">' + esc(h) + req + '</label>';
+    const label = '<label for="nf' + i + '">' + esc(lblText) + req + '</label>';
+    if (i === S.keyCol && autoId) {
+      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="text" placeholder="Otomatis (UUID)" /></div>';
+    }
+    if (isAutoMetaCol(i)) {
+      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="text" placeholder="Otomatis (waktu simpan)" /></div>';
+    }
     if (isDate) {
-      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="date"/></div>';
+      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="date" value="' + nowIsoDate() + '"/></div>';
     }
     if (numeric) {
-      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="number" inputmode="decimal" placeholder="' + esc(h) + '"/></div>';
+      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="number" inputmode="decimal" placeholder="0"/></div>';
     }
     if (i === S.keyCol) {
-      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="text" placeholder="' + esc(h) + '"/></div>';
+      return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="text" placeholder="' + esc(lblText) + '"/></div>';
     }
     const { arr } = uniqueVals(i, 80);
     if (arr.length >= 2) {
       const opts = arr.map(([v]) => '<option value="' + esc(v) + '">' + esc(v.length > 46 ? v.slice(0, 46) + '…' : v) + '</option>').join('');
       return '<div class="field dd">' + label +
-        '<select id="nf' + i + '" data-c="' + i + '"><option value="">— pilih ' + esc(h.toLowerCase()) + ' —</option>' + opts +
+        '<select id="nf' + i + '" data-c="' + i + '"><option value="">— pilih ' + esc(lblText.toLowerCase()) + ' —</option>' + opts +
         '<option value="__new">+ nilai baru…</option></select>' +
-        '<input class="newIn" id="nx' + i + '" data-c="' + i + '" style="display:none" placeholder="' + esc(h) + ' baru"/></div>';
+        '<input class="newIn" id="nx' + i + '" data-c="' + i + '" style="display:none" placeholder="' + esc(lblText) + ' baru"/></div>';
     }
-    return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="text" placeholder="' + esc(h) + '"/></div>';
+    return '<div class="field">' + label + '<input id="nf' + i + '" data-c="' + i + '" type="text" placeholder="' + esc(lblText) + '"/></div>';
   }).join('');
   f.querySelectorAll('select').forEach((sel) => {
     sel.onchange = () => {
@@ -1244,42 +1619,62 @@ function formValues() {
 function updatePreview() {
   const box = $('#formPreview'); if (!box) return;
   const vals = formValues();
-  const chips = S.header.map((h, i) => (norm(vals[i]) ? '<span><b>' + esc(h) + '</b>' + esc(String(vals[i]).slice(0, 26)) + '</span>' : ''));
+  const chips = S.header.map((h, i) => (norm(vals[i]) ? '<span><b>' + esc(colLabel(i)) + '</b>' + esc(String(vals[i]).slice(0, 26)) + '</span>' : ''));
   box.innerHTML = chips.join('');
 }
 
 $('#btnSubmitNew').onclick = async () => {
   const vals = formValues();
-  if (!vals.some((v) => norm(v) !== '')) { toast('Isi minimal satu kolom', 'err'); return; }
-  if (S.keyCol >= 0 && !norm(vals[S.keyCol])) { toast('Kolom ' + S.header[S.keyCol] + ' wajib diisi', 'err'); return; }
+  const autoId = S.keyCol >= 0 && /^id$/i.test(norm(S.header[S.keyCol]));
+  const meaningful = vals.some((v, i) => norm(v) !== '' && i !== S.dateCol);
+  if (!meaningful && !vals.some((v) => norm(v) !== '')) { toast('Isi minimal satu kolom data', 'err'); return; }
+  if (S.keyCol >= 0 && !norm(vals[S.keyCol])) {
+    if (autoId) vals[S.keyCol] = genUuid();
+    else { toast('Kolom ' + colLabel(S.keyCol) + ' wajib diisi', 'err'); return; }
+  }
+  const stamp = nowIsoStamp();
+  S.header.forEach((h, i) => {
+    if (!norm(vals[i]) && isAutoMetaCol(i)) vals[i] = stamp;
+  });
   const keyVal = vals[S.keyCol];
   if (S.mode === 'live') {
-    const ok = await post({ action: 'append', row: vals });
-    toast(ok ? 'Baris tersimpan ke Sheets' : 'Gagal kirim — masuk antrean', ok ? 'ok' : 'err');
-    if (!ok) queue({ type: 'append', keyValue: keyVal, row: vals });
-  } else { queue({ type: 'append', keyValue: keyVal, row: vals }); toast('Tersimpan di antrean lokal', 'ok'); }
+    const res = await post({ action: 'append', sheet: S.tab, key: S.keyCol, row: vals });
+    toast(res.ok ? 'Baris tersimpan langsung ke Google Sheets (' + S.tab + ')' : 'Gagal kirim (' + (res.error || 'gangguan') + ') — masuk antrean', res.ok ? 'ok' : 'err');
+    if (!res.ok) queue({ type: 'append', sheet: S.tab, key: S.keyCol, keyValue: keyVal, row: vals });
+  } else {
+    queue({ type: 'append', sheet: S.tab, key: S.keyCol, keyValue: keyVal, row: vals });
+    toast('Tersimpan di antrean lokal — klik Sinkron setelah URL /exec aktif', 'ok');
+  }
   S.rows.push(vals);
-  LS.set('cache:' + S.tab, { header: S.header, rows: S.rows.slice(0, 5000) });
+  saveCache(S.tab, S.header, S.rows);
   $('#formNew').reset();
+  renderForm();
   apply();
 };
-$('#btnResetNew').onclick = () => { $('#formNew').reset(); $$('#formNew .newIn').forEach((e) => { e.style.display = 'none'; e.value = ''; }); updatePreview(); };
+$('#btnResetNew').onclick = () => { $('#formNew').reset(); renderForm(); };
 $('#btnSyncPend').onclick = syncPending;
 $('#btnClearPend').onclick = () => { S.pending = []; LS.set('pending', []); renderPending(); setModeUI(); toast('Antrean dikosongkan'); };
 
 async function syncPending() {
   if (!S.pending.length) { toast('Tidak ada perubahan tertunda'); return; }
-  if (!S.scriptUrl) { toast('Hubungkan Web App dulu di Pengaturan', 'err'); return; }
-  let ok = 0;
+  if (!norm(S.scriptUrl)) { toast('Isi URL Web App (/exec) dulu di menu Pengaturan', 'err'); go('settings'); return; }
+  let ok = 0, lastErr = '';
   const rest = [];
   for (const p of S.pending) {
-    const done = await post(p.type === 'delete' ? { action: 'delete', key: S.keyCol, keyValue: p.keyValue, row: p.row }
-      : p.type === 'update' ? { action: 'update', key: S.keyCol, keyValue: p.keyValue, row: p.row }
-      : { action: 'append', row: p.row });
-    done ? ok++ : rest.push(p);
+    const targetSheet = p.sheet || S.tab;
+    const keyIdx = typeof p.key === 'number' ? p.key : S.keyCol;
+    const req = p.type === 'delete'
+      ? { action: 'delete', sheet: targetSheet, key: keyIdx, keyValue: p.keyValue, rowNumber: p.rowNumber, matchRow: p.matchRow, row: p.row }
+      : p.type === 'update'
+      ? { action: 'update', sheet: targetSheet, key: keyIdx, keyValue: p.keyValue, rowNumber: p.rowNumber, matchRow: p.matchRow, row: p.row }
+      : { action: 'append', sheet: targetSheet, key: keyIdx, row: p.row };
+    const res = await post(req);
+    if (res.ok) ok++;
+    else { lastErr = res.error || ''; rest.push(p); }
   }
-  S.pending = rest; LS.set('pending', rest); renderPending();
-  toast(ok + ' perubahan tersinkron' + (rest.length ? ' · ' + rest.length + ' tersisa' : ''), rest.length ? 'err' : 'ok');
+  S.pending = rest; LS.set('pending', rest); renderPending(); setModeUI();
+  toast(ok + ' perubahan tersinkron ke Google Sheets' + (rest.length ? ' · ' + rest.length + ' gagal' + (lastErr ? ' (' + lastErr + ')' : '') : ''), rest.length ? 'err' : 'ok');
+  if (ok > 0) await loadAll(false);
 }
 
 /* ---------------- report ---------------- */
@@ -1291,14 +1686,14 @@ function renderReport() {
   if (!S.month || (!months.includes(S.month) && S.month !== 'all')) S.month = months[0];
   selM.innerHTML = '<option value="all">Semua periode</option>' + months.filter((m) => m !== 'all').map((m) => '<option value="' + m + '"' + (S.month === m ? ' selected' : '') + '>' + ymLabel(m) + '</option>').join('');
   selM.value = S.month;
-  selG.innerHTML = S.catCols.map((c) => '<option value="' + c + '"' + (c === S.groupCol ? ' selected' : '') + '>' + esc(S.header[c]) + '</option>').join('') || '<option value="0">—</option>';
+  selG.innerHTML = S.catCols.map((c) => '<option value="' + c + '"' + (c === S.groupCol ? ' selected' : '') + '>' + esc(colLabel(c)) + '</option>').join('') || '<option value="0">—</option>';
   if (S.catCols.length) selG.value = String(S.groupCol);
 
   const rows = S.rows.filter((r) => {
     if (S.month === 'all') return true;
     const d = parseDate(r[S.dateCol]); return d && ymKey(d) === S.month;
   });
-  const gc = S.groupCol, sc = S.numCols[0] ?? -1;
+  const gc = S.groupCol, sc = S.sumCol >= 0 ? S.sumCol : (S.numCols[0] ?? -1);
   const map = new Map();
   rows.forEach((r) => {
     const k = norm(r[gc]) || '(kosong)';
@@ -1306,7 +1701,7 @@ function renderReport() {
     v.n++; if (sc >= 0) v.sum += parseNum(r[sc]);
     map.set(k, v);
   });
-  const list = Array.from(map.entries()).map(([k, v]) => ({ k }, v)).sort((a, b) => (sc >= 0 ? b.sum - a.sum : b.n - a.n));
+  const list = Array.from(map.entries()).map(([k, v]) => ({ k, ...v })).sort((a, b) => (sc >= 0 ? b.sum - a.sum : b.n - a.n));
   const totN = list.reduce((s, x) => s + x.n, 0), totS = list.reduce((s, x) => s + x.sum, 0);
   const period = S.month === 'all' ? 'Semua periode' : ymLabel(S.month);
   $('#reportSheet').innerHTML =
@@ -1314,8 +1709,8 @@ function renderReport() {
     '<h2>' + esc(S.company || 'Nama Perusahaan') + '</h2>' +
     '<div class="muted">' + esc(S.addr || 'Alamat / kontak perusahaan') + '</div>' +
     '<div class="muted">' + esc(S.repTitle || 'Laporan Data') + ' · ' + esc(S.tab) + ' · ' + esc(period) + '</div></div></div>' +
-    '<table><thead><tr><th>' + esc(S.header[gc] || 'Kelompok') + '</th><th style="text-align:right">Jumlah baris</th>' +
-    (sc >= 0 ? '<th style="text-align:right">' + esc(S.header[sc]) + '</th><th style="text-align:right">Rata-rata</th>' : '') + '</tr></thead><tbody>' +
+    '<table><thead><tr><th>' + esc(colLabel(gc) || 'Kelompok') + '</th><th style="text-align:right">Jumlah baris</th>' +
+    (sc >= 0 ? '<th style="text-align:right">' + esc(colLabel(sc)) + '</th><th style="text-align:right">Rata-rata</th>' : '') + '</tr></thead><tbody>' +
     (list.length ? list.map((x) => '<tr><td>' + esc(x.k) + '</td><td style="text-align:right">' + fmtNum(x.n) + '</td>' +
       (sc >= 0 ? '<td style="text-align:right">' + fmtNum(x.sum) + '</td><td style="text-align:right">' + fmtNum(x.sum / x.n) + '</td>' : '') + '</tr>').join('')
       : '<tr><td colspan="4" style="text-align:center;color:#64748b;padding:18px">Tidak ada data pada periode ini.</td></tr>') +
@@ -1333,9 +1728,9 @@ function download(name, mime, content) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 $('#btnCsv').onclick = () => {
-  const head = S.header.join(',');
+  const head = S.header.map((c) => '"' + norm(c).replace(/"/g, '""') + '"').join(',');
   const body = S.view.map((r) => r.map((c) => '"' + norm(c).replace(/"/g, '""') + '"').join(',')).join('\n');
-  download('ryan-' + S.tab + '.csv', 'text/csv;charset=utf-8', head + '\n' + body);
+  download('ryan-' + S.tab + '.csv', 'text/csv;charset=utf-8', '\uFEFF' + head + '\n' + body);
   toast('CSV diunduh', 'ok');
 };
 $('#btnXls').onclick = () => {
@@ -1390,46 +1785,61 @@ function initSettings() {
   $('#setMail').value = S.userMail || '';
   paintLogo();
   paintUser();
+  renderConnDiag();
 }
+$('#btnTestConn').onclick = testConnection;
 $('#btnSaveSet').onclick = async () => {
   S.scriptUrl = $('#setScript').value.trim();
-  S.sheetId = ($('#setSheet').value.trim().match(/\/d\/([A-Za-z0-9\-_]+)/) || [, $('#setSheet').value.trim()])[1] || '';
+  const rawSheet = $('#setSheet').value.trim();
+  S.sheetId = (rawSheet.match(/\/d\/([A-Za-z0-9\-_]+)/) || [, rawSheet])[1] || '';
   S.tab = $('#setTab').value.trim() || CFG.sheetName;
+  if (!S.tabs.includes(S.tab)) { S.tabs.push(S.tab); LS.set('tabs', S.tabs); }
   S.company = $('#setCompany').value.trim();
   S.addr = $('#setAddr').value.trim();
   S.repTitle = $('#setRepTitle').value.trim() || 'Laporan Data';
-  LS.set('scriptUrl', S.scriptUrl); LS.set('company', S.company); LS.set('addr', S.addr);
+  LS.set('scriptUrl', S.scriptUrl); LS.set('sheetId', S.sheetId); LS.set('company', S.company); LS.set('addr', S.addr);
   LS.set('repTitle', S.repTitle); LS.set('tab', S.tab);
   S.userName = $('#setUser').value.trim() || 'Pengguna';
   S.userMail = $('#setMail').value.trim() || 'Administrator';
   LS.set('userName', S.userName); LS.set('userMail', S.userMail);
-  paintUser(); paintLogo();
+  paintUser(); paintLogo(); renderTabs();
   toast('Pengaturan disimpan, memuat ulang…');
   await loadAll(true);
   renderForm(); initSettings();
 };
 $('#btnResetLocal').onclick = () => {
-  ['cache:' + S.tab, 'pending', 'scriptUrl', 'company', 'addr', 'repTitle'].forEach((k) => LS.del(k));
-  toast('Data lokal dihapus, memuat ulang…');
-  setTimeout(() => location.reload(), 600);
+  ['cache:' + S.tab, 'cache:Sheet1', 'cache:ProductionLine', 'pending', 'scriptUrl', 'sheetId', 'tab', 'tabs', 'cfgVer', 'company', 'addr', 'repTitle'].forEach((k) => LS.del(k));
+  toast('Data lokal direset, memuat ulang…');
+  setTimeout(() => location.reload(), 500);
 };
 $('#btnSetupHelp').onclick = () => {
-  openModal('Backend Apps Script',
-    '<p style="margin-top:0">Tempel kode ini di <b>Extensions ▸ Apps Script</b>, lalu <b>Deploy ▸ New deployment ▸ Web app</b> dengan <i>Execute as: Me</i> dan <i>Who has access: Anyone</i>. Salin URL <code>/exec</code> ke kolom di atas.</p>' +
-    '<pre>' + esc(`function doGet(e){var sh=SpreadsheetApp.getActive().getSheetByName(e.parameter.sheet||'Sheet1')||SpreadsheetApp.getActive().getSheets()[0];
-  var v=sh.getDataRange().getValues(),h=v.shift()||[];
-  return ContentService.createTextOutput(JSON.stringify({ok:true,sheet:sh.getName(),header:h,rows:v})).setMimeType(ContentService.MimeType.JSON);}
-function doPost(e){var p=(e&&e.parameter)||{},b={};try{b=p.payload?JSON.parse(p.payload):JSON.parse(e.postData.contents);}catch(err){return out({ok:false,error:'payload'});}
-  var sh=SpreadsheetApp.getActive().getSheetByName(b.sheet||'Sheet1')||SpreadsheetApp.getActive().getSheets()[0];
-  if(b.action==='append'){sh.appendRow(b.row||[]);return out({ok:true});}
-  var last=sh.getLastRow();if(last<2)return out({ok:false,error:'kosong'});
-  var keys=sh.getRange(2,(b.key||0)+1,last-1,1).getValues();
-  for(var i=0;i<keys.length;i++){if(String(keys[i][0])===String(b.keyValue)){
-    if(b.action==='update'){sh.getRange(i+2,1,1,b.row.length).setValues([b.row]);return out({ok:true});}
-    if(b.action==='delete'){sh.deleteRow(i+2);return out({ok:true});}}}
-  return out({ok:false,error:'kunci tidak ditemukan'});}
-function out(o){return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);}`) + '</pre>',
-    '<button class="btn primary" onclick="closeModal()">Mengerti</button>');
+  openModal('Backend Apps Script (Code.gs)',
+    '<p style="margin-top:0">Kode lengkap juga tersedia di file <code>apps-script/Code.gs</code> pada repo GitHub. Buka Spreadsheet ▸ <b>Extensions ▸ Apps Script</b>, tempel kode di bawah, lalu klik <b>Deploy ▸ New deployment ▸ Web app</b> dengan <i>Execute as: Me</i> dan <i>Who has access: Anyone</i>. Salin URL <code>/exec</code> ke kolom di atas.</p>' +
+    '<pre id="gsCodePre">' + esc(`var CFG={SPREADSHEET_ID:'1jCzqZUkb18s0Ssgm0EHkCmSug0upgPuIhhfGBiNG4Us',SHEET_NAME:'ProductionLine',KEY_COLUMN:0,LOCK_WAIT_MS:15000};
+function ss_(){try{var a=SpreadsheetApp.getActiveSpreadsheet();if(a)return a;}catch(e){}return SpreadsheetApp.openById(CFG.SPREADSHEET_ID);}
+function sh_(s,n){var t=String(n||CFG.SHEET_NAME).trim();return(t&&s.getSheetByName(t))||s.getSheetByName(CFG.SHEET_NAME)||s.getSheets()[0];}
+function out(o){return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);}
+function body_(e){var p=(e&&e.parameter)||{};if(p.payload)return JSON.parse(p.payload);if(e&&e.postData&&e.postData.contents){var r=e.postData.contents;try{return JSON.parse(r);}catch(x){var m=r.match(/(?:^|&)payload=([^&]*)/);if(m)return JSON.parse(decodeURIComponent(m[1].replace(/\\+/g,' ')));}}return p;}
+function doGet(e){try{var p=(e&&e.parameter)||{},s=ss_(),tabs=s.getSheets().map(function(x){return x.getName();});
+  if(p.action==='ping')return out({ok:true,sheets:tabs});
+  var sh=sh_(s,p.sheet),lr=sh.getLastRow(),lc=sh.getLastColumn();
+  if(lr<1||lc<1)return out({ok:true,sheet:sh.getName(),sheets:tabs,header:[],rows:[]});
+  var v=sh.getRange(1,1,lr,lc).getDisplayValues(),h=v.shift()||[];
+  return out({ok:true,sheet:sh.getName(),sheets:tabs,header:h,rows:v});}catch(err){return out({ok:false,error:String(err)});}}
+function doPost(e){var lk=LockService.getScriptLock();try{lk.waitLock(CFG.LOCK_WAIT_MS);}catch(err){return out({ok:false,error:'lock'});}
+  try{var b=body_(e)||{},s=ss_(),sh=sh_(s,b.sheet),k0=typeof b.key==='number'?b.key:CFG.KEY_COLUMN;
+    if(b.action==='append'){var nr=(b.row||[]).slice();if(!nr[k0])nr[k0]=Utilities.getUuid();sh.appendRow(nr);return out({ok:true,keyValue:nr[k0]});}
+    var lr=sh.getLastRow();if(lr<2)return out({ok:false,error:'kosong'});
+    var kv=String(b.keyValue||'').trim(),tr=-1;
+    if(kv&&!/^__ROW_\\d+__$/.test(kv)){var ks=sh.getRange(2,k0+1,lr-1,1).getDisplayValues();for(var i=0;i<ks.length;i++){if(String(ks[i][0]).trim()===kv){tr=i+2;break;}}}
+    if(tr<2&&b.rowNumber>=2&&b.rowNumber<=lr)tr=Number(b.rowNumber);
+    if(tr<2)return out({ok:false,error:'kunci tidak ditemukan'});
+    if(b.action==='update'){var ur=(b.row||[]).slice();if(!ur[k0])ur[k0]=Utilities.getUuid();sh.getRange(tr,1,1,ur.length).setValues([ur]);return out({ok:true});}
+    if(b.action==='delete'){sh.deleteRow(tr);return out({ok:true});}
+    return out({ok:false,error:'action'});}catch(err){return out({ok:false,error:String(err)});}finally{try{lk.releaseLock();}catch(x){}}}`) + '</pre>',
+    '<button class="btn ghost" id="btnCopyGs">Salin kode</button><button class="btn primary" onclick="closeModal()">Mengerti</button>');
+  const cp = $('#btnCopyGs');
+  if (cp) cp.onclick = () => { navigator.clipboard.writeText($('#gsCodePre').textContent).then(() => toast('Kode Apps Script disalin', 'ok')); };
 };
 $('#btnGoSetup').onclick = () => { go('settings'); };
 $('#userChip').onclick = () => go('settings');
@@ -1469,7 +1879,7 @@ $('#btnTheme').onclick = () => {
   renderAll();
 };
 $('#btnSync').onclick = async () => { await loadAll(true); renderForm(); };
-$('#btnNew').onclick = () => { go('input'); setTimeout(() => { const el = $('#nf0'); if (el) el.focus(); }, 120); };
+$('#btnNew').onclick = () => { go('input'); setTimeout(() => { const el = $('#nf1') || $('#nf0'); if (el) el.focus(); }, 120); };
 $('#q').oninput = (e) => { S.q = e.target.value.trim(); S.pg = 0; apply(); if (S.page !== 'data') go('data'); };
 document.addEventListener('keydown', (e) => {
   if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
@@ -1482,9 +1892,9 @@ window.addEventListener('resize', () => { clearTimeout(window.__rz); window.__rz
 /* tabs */
 function renderTabs() {
   const stored = LS.get('tabs', null);
-  S.tabs = stored && stored.length ? stored : [CFG.sheetName];
-  if (!S.tabs.includes(S.tab)) S.tabs.push(S.tab);
-  $('#tabSel').innerHTML = S.tabs.map((t) => '<option' + (t === S.tab ? ' selected' : '') + '>' + esc(t) + '</option>').join('') +
+  S.tabs = stored && stored.length ? stored : (CFG.defaultTabs || [CFG.sheetName]).slice();
+  if (!S.tabs.includes(S.tab)) S.tabs.unshift(S.tab);
+  $('#tabSel').innerHTML = S.tabs.map((t) => '<option value="' + esc(t) + '"' + (t === S.tab ? ' selected' : '') + '>' + esc(t) + '</option>').join('') +
     '<option value="__add">+ tab baru…</option>';
 }
 $('#tabSel').onchange = async (e) => {
@@ -1492,7 +1902,8 @@ $('#tabSel').onchange = async (e) => {
   if (v === '__add') {
     const name = prompt('Nama tab sheet (harus sama persis):');
     if (!name) { renderTabs(); return; }
-    S.tabs.push(name.trim()); LS.set('tabs', S.tabs); S.tab = name.trim(); LS.set('tab', S.tab);
+    if (!S.tabs.includes(name.trim())) S.tabs.push(name.trim());
+    LS.set('tabs', S.tabs); S.tab = name.trim(); LS.set('tab', S.tab);
   } else { S.tab = v; LS.set('tab', S.tab); }
   renderTabs(); setModeUI();
   await loadAll(true); renderForm();
